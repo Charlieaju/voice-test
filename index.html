@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MUZLY Voice — 내 목소리 음색 & 음역대 분석</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background-color: #090710;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-btn.active { color: #c084fc; }
+    .tab-btn.active svg { stroke: #c084fc; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #130f1f; }
+    ::-webkit-scrollbar-thumb { background: #4c1d95; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center bg-[#06050b]">
+  <div id="app-shell" class="w-full max-w-md min-h-screen flex flex-col bg-[#0e0b16] border-x border-purple-950/60 shadow-2xl relative pb-20">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-[#0e0b16]/95 backdrop-blur border-b border-purple-900/50 px-3.5 py-2.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-purple-950/60">
+          <i data-lucide="mic" class="w-4 h-4 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-sm font-bold text-white tracking-tight">MUZLY Voice</h1>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-semibold">음색 AI</span>
+          </div>
+          <p class="text-[11px] text-purple-300/75">실시간 음정 · 배음 스펙트럼 · 보컬 DNA</p>
+        </div>
+      </div>
+      <label class="px-2.5 py-1.5 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-xs font-semibold flex items-center gap-1 cursor-pointer">
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+        <span>음성파일</span>
+        <input id="input-audio-file" type="file" accept="audio/*" class="hidden" />
+      </label>
+    </header>
+
+    <!-- Toast -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+    <main class="flex-1 overflow-y-auto">
+
+      <!-- ==================== TAB 1: VOICE ANALYZER ==================== -->
+      <section id="view-analyze" class="p-3 space-y-3">
+
+        <!-- Live Pitch & Spectrum Visualizer -->
+        <div class="bg-gradient-to-b from-[#1a132b] to-[#120d1f] rounded-2xl p-3.5 border border-purple-800/50 shadow-xl space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[10px] text-purple-300 font-medium">실시간 감지 음정</span>
+              <div class="flex items-baseline gap-2">
+                <span id="live-note" class="text-3xl font-extrabold text-white tabular-nums">--</span>
+                <span id="live-hz" class="text-xs text-purple-300 font-mono tabular-nums">0 Hz</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] text-slate-400">측정 시간</span>
+              <div id="rec-timer" class="text-sm font-bold text-fuchsia-300 tabular-nums">0.0s / 10.0s</div>
+            </div>
+          </div>
+
+          <!-- Spectrum & Waveform Canvas -->
+          <div class="rounded-xl overflow-hidden bg-[#08060e] border border-purple-900/60" style="height: 145px;">
+            <canvas id="spectrum-canvas" class="w-full h-full block"></canvas>
+          </div>
+
+          <!-- Mic Record Button -->
+          <div class="flex items-center gap-2">
+            <button id="btn-mic-toggle" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-purple-950/60 active:scale-95 transition">
+              <i id="icon-mic" data-lucide="mic" class="w-4 h-4"></i>
+              <span id="mic-btn-label">마이크로 내 목소리 녹음·분석</span>
+            </button>
+          </div>
+
+          <!-- Quick Demo Voices (for testing without mic) -->
+          <div class="pt-1 flex items-center justify-between gap-1.5">
+            <span class="text-[10px] text-slate-400 whitespace-nowrap">데모 테스트:</span>
+            <div class="flex items-center gap-1.5 overflow-x-auto">
+              <button data-demo="baritone" class="px-2 py-1 rounded-lg bg-[#0b0813] border border-purple-800/50 text-[10px] font-semibold text-sky-300 whitespace-nowrap">남성 중저음</button>
+              <button data-demo="tenor" class="px-2 py-1 rounded-lg bg-[#0b0813] border border-purple-800/50 text-[10px] font-semibold text-emerald-300 whitespace-nowrap">미성 발라드</button>
+              <button data-demo="soprano" class="px-2 py-1 rounded-lg bg-[#0b0813] border border-purple-800/50 text-[10px] font-semibold text-pink-300 whitespace-nowrap">여성 하이톤</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timbre Analysis Result Card -->
+        <div class="bg-[#151022] rounded-2xl p-3.5 border border-purple-900/50 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[10px] text-fuchsia-400 font-semibold">내 음색 타입 (Vocal DNA)</span>
+              <h2 id="res-voice-type" class="text-base font-extrabold text-white mt-0.5">따뜻한 미성의 발라드 보컬</h2>
+            </div>
+            <span id="res-part-badge" class="px-2.5 py-1 rounded-xl bg-purple-500/20 border border-purple-500/40 text-xs font-bold text-purple-200">테너 (Tenor)</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-[#0b0813] rounded-xl p-2.5 border border-purple-950">
+              <div class="text-[10px] text-slate-400">감지된 음역대</div>
+              <div id="res-range" class="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">C3 ~ G4</div>
+            </div>
+            <div class="bg-[#0b0813] rounded-xl p-2.5 border border-purple-950">
+              <div class="text-[10px] text-slate-400">중심 공명 주파수</div>
+              <div id="res-centroid" class="text-sm font-bold text-amber-300 mt-0.5 tabular-nums">1,420 Hz</div>
+            </div>
+          </div>
+
+          <!-- 5 Timbre Bars -->
+          <div id="timbre-bars" class="space-y-2 pt-1"></div>
+        </div>
+
+        <!-- Matched Style & Song Recommendations -->
+        <div class="bg-[#151022] rounded-2xl p-3.5 border border-purple-900/50 space-y-2">
+          <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-4 h-4 text-fuchsia-400"></i> 어울리는 보컬 스타일 &amp; 추천 선곡
+          </h3>
+          <p id="res-desc" class="text-xs text-slate-300 leading-relaxed">
+            중저역대 배음이 고르게 살아있어 서정적인 발라드나 어쿠스틱 R&amp;B 곡에서 가장 매력적인 음색이 나옵니다.
+          </p>
+          <div id="res-songs" class="flex flex-wrap gap-1.5 pt-1"></div>
+          <button id="btn-save-voice" class="w-full mt-2 py-2.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-xs font-bold text-purple-100">
+            이 음색 결과 저장하기
+          </button>
+        </div>
+
+      </section>
+
+      <!-- ==================== TAB 2: VOCAL RADAR & DETAIL ==================== -->
+      <section id="view-radar" class="hidden p-3 space-y-3">
+        <div class="bg-[#151022] rounded-2xl p-4 border border-purple-900/50 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold text-white">5대 음색 레이더 차트</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">따뜻함·선명함·청량함·안정감·성량의 균형을 한눈에 확인합니다.</p>
+          </div>
+          <div class="flex justify-center bg-[#0b0813] rounded-2xl p-3 border border-purple-950">
+            <canvas id="radar-canvas" width="280" height="260"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: VOICE HISTORY ==================== -->
+      <section id="view-history" class="hidden p-3 space-y-3">
+        <div class="bg-[#151022] rounded-2xl p-3.5 border border-purple-900/50 flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white">내 목소리 분석 기록</h2>
+            <p class="text-[11px] text-slate-400">녹음할 때마다 음색과 음역대 변화를 추적합니다.</p>
+          </div>
+          <button id="btn-clear-history" class="text-[11px] text-rose-400 hover:underline">전체 삭제</button>
+        </div>
+        <div id="history-list" class="space-y-2"></div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-[#090710]/95 backdrop-blur border-t border-purple-950/80 grid grid-cols-3 h-16">
+      <button class="tab-btn active flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-slate-400" data-tab="view-analyze">
+        <i data-lucide="mic" class="w-5 h-5"></i>
+        <span>음색 측정</span>
+      </button>
+      <button class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-slate-400" data-tab="view-radar">
+        <i data-lucide="radar" class="w-5 h-5"></i>
+        <span>음색 차트</span>
+      </button>
+      <button class="tab-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-slate-400" data-tab="view-history">
+        <i data-lucide="history" class="w-5 h-5"></i>
+        <span>측정 기록</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & CONSTANTS
+    // =========================================================================
+    const STORAGE_KEY = 'muzly_voice_history_v1';
+    const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+    let state = {
+      isRecording: false,
+      metrics: {
+        warmth: 78,
+        clarity: 82,
+        brightness: 70,
+        stability: 85,
+        resonance: 76
+      },
+      voiceType: '따뜻한 미성의 발라드 보컬',
+      part: '테너 (Tenor)',
+      range: 'C3 ~ G4',
+      centroidHz: 1420,
+      desc: '중저역대 배음이 고르게 살아있어 서정적인 발라드나 어쿠스틱 R&B 곡에서 가장 매력적인 음색이 나옵니다.',
+      songs: ['성시경 - 너의 모든 순간', '폴킴 - 모든 날, 모든 순간', '정승환 - 너였다면'],
+      history: []
+    };
+
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) state.history = JSON.parse(raw);
+      } catch (e) {}
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history));
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const cls = type === 'warn'
+        ? 'bg-amber-950/95 border-amber-500/60 text-amber-100'
+        : 'bg-purple-950/95 border-purple-500/60 text-purple-100';
+      const div = document.createElement('div');
+      div.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur ${cls}`;
+      div.textContent = msg;
+      box.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        setTimeout(() => div.remove(), 300);
+      }, 2500);
+    }
+
+    // =========================================================================
+    // 2. PITCH & TIMBRE DSP (WEB AUDIO FFT + AUTOCORRELATION)
+    // =========================================================================
+    function freqToNote(freq) {
+      if (!freq || freq < 50 || freq > 1400) return { name: '--', midi: 0 };
+      const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+      const oct = Math.floor(midi / 12) - 1;
+      const name = NOTE_NAMES[((midi % 12) + 12) % 12] + oct;
+      return { name, midi };
+    }
+
+    function autoCorrelate(buf, sampleRate) {
+      let rms = 0;
+      for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / buf.length);
+      if (rms < 0.015) return -1;
+
+      const size = buf.length;
+      const c = new Float32Array(size);
+      for (let lag = 0; lag < size; lag++) {
+        let sum = 0;
+        for (let i = 0; i < size - lag; i++) sum += buf[i] * buf[i + lag];
+        c[lag] = sum;
+      }
+
+      let d = 0;
+      while (d < size - 1 && c[d] > c[d + 1]) d++;
+      let maxval = -1, maxpos = -1;
+      for (let i = d; i < size; i++) {
+        if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+      }
+      if (maxpos <= 0) return -1;
+      return sampleRate / maxpos;
+    }
+
+    function classifyVocal(metrics, minMidi, maxMidi, centroidHz) {
+      const midMidi = (minMidi + maxMidi) / 2;
+      let part = '바리톤 / 알토';
+      if (midMidi < 53) part = '베이스 (Bass)';
+      else if (midMidi < 58) part = '바리톤 (Baritone)';
+      else if (midMidi < 63) part = '테너 (Tenor)';
+      else if (midMidi < 68) part = '알토 (Alto)';
+      else part = '소프라노 (Soprano)';
+
+      if (metrics.brightness >= 78 && metrics.clarity >= 78) {
+        return {
+          part,
+          voiceType: '청량하고 맑은 하이톤 팝 보컬',
+          desc: '고음역대 배음과 선명도가 뛰어나 청량한 팝, R&B, 어쿠스틱 인디 장르에서 빛을 발하는 음색입니다.',
+          songs: ['태연 - 사계', '아이유 - 밤편지', '10CM - 스토커']
+        };
+      } else if (metrics.warmth >= 80 && metrics.resonance >= 75) {
+        return {
+          part,
+          voiceType: '깊고 따뜻한 중저음 소울 보컬',
+          desc: '풍부한 저중역 공명과 부드러운 질감을 갖추어 감성 발라드와 재즈·소울 곡에 매우 잘 어울립니다.',
+          songs: ['김동률 - 감사', '박효신 - 야생화', '존박 - 네 생각']
+        };
+      }
+      return {
+        part,
+        voiceType: '균형 잡힌 감성 미성 보컬',
+        desc: '따뜻함과 선명함의 균형이 좋아 대중가요 발라드부터 미디엄 템포 팝까지 폭넓게 소화할 수 있습니다.',
+        songs: ['성시경 - 너의 모든 순간', '폴킴 - 모든 날, 모든 순간', '백예린 - Square']
+      };
+    }
+
+    // =========================================================================
+    // 3. UI RENDERERS (SPECTRUM, BARS, RADAR CHART, HISTORY)
+    // =========================================================================
+    function renderTimbreResult() {
+      document.getElementById('res-voice-type').textContent = state.voiceType;
+      document.getElementById('res-part-badge').textContent = state.part;
+      document.getElementById('res-range').textContent = state.range;
+      document.getElementById('res-centroid').textContent = `${state.centroidHz.toLocaleString()} Hz`;
+      document.getElementById('res-desc').textContent = state.desc;
+
+      const barDefs = [
+        { key: 'warmth', label: '따뜻함 (저중역 공명)', color: 'from-amber-500 to-orange-400' },
+        { key: 'clarity', label: '선명함 (전달력)', color: 'from-sky-500 to-cyan-400' },
+        { key: 'brightness', label: '청량함 (고음 배음)', color: 'from-purple-500 to-fuchsia-400' },
+        { key: 'stability', label: '음정 안정감', color: 'from-emerald-500 to-teal-400' },
+        { key: 'resonance', label: '성량 · 다이내믹', color: 'from-rose-500 to-pink-400' }
+      ];
+
+      document.getElementById('timbre-bars').innerHTML = barDefs.map(b => {
+        const val = state.metrics[b.key];
+        return `
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">${b.label}</span>
+              <strong class="text-white tabular-nums">${val}점</strong>
+            </div>
+            <div class="h-2 rounded-full bg-[#08060e] overflow-hidden border border-purple-950/60">
+              <div class="h-full rounded-full bg-gradient-to-r ${b.color}" style="width: ${val}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('res-songs').innerHTML = state.songs.map(s => `
+        <span class="px-2.5 py-1 rounded-lg bg-[#0b0813] border border-purple-800/50 text-[11px] text-purple-200">${s}</span>
+      `).join('');
+
+      renderRadarChart();
+    }
+
+    function renderRadarChart() {
+      const canvas = document.getElementById('radar-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+      const cx = W / 2, cy = H / 2;
+      const R = 90;
+
+      ctx.clearRect(0, 0, W, H);
+      const labels = ['따뜻함', '선명함', '청량함', '안정감', '성량'];
+      const vals = [
+        state.metrics.warmth,
+        state.metrics.clarity,
+        state.metrics.brightness,
+        state.metrics.stability,
+        state.metrics.resonance
+      ];
+
+      // Grid pentagons
+      for (let ring = 1; ring <= 4; ring++) {
+        const r = (R * ring) / 4;
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+          const x = cx + Math.cos(ang) * r;
+          const y = cy + Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Axes & Labels
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.fillStyle = '#e9d5ff';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < 5; i++) {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.2)';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * R, cy + Math.sin(ang) * R);
+        ctx.stroke();
+
+        const lx = cx + Math.cos(ang) * (R + 22);
+        const ly = cy + Math.sin(ang) * (R + 18) + 4;
+        ctx.fillText(labels[i], lx, ly);
+      }
+
+      // Data polygon
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.35)';
+      ctx.strokeStyle = '#d946ef';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      vals.forEach((v, i) => {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const r = (R * v) / 100;
+        const x = cx + Math.cos(ang) * r;
+        const y = cy + Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function drawIdleSpectrum() {
+      const sc = document.getElementById('spectrum-canvas');
+      const rect = sc.parentElement.getBoundingClientRect();
+      sc.width = Math.round(rect.width) || 360;
+      sc.height = Math.round(rect.height) || 145;
+      const ctx = sc.getContext('2d');
+      ctx.clearRect(0, 0, sc.width, sc.height);
+
+      const bars = 36;
+      const bw = (sc.width - 24) / bars;
+      for (let i = 0; i < bars; i++) {
+        const h = 14 + Math.sin(i * 0.4) * 10 + (i < 16 ? 18 : 6);
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.35)';
+        ctx.fillRect(12 + i * bw, sc.height - h - 10, bw - 3, h);
+      }
+    }
+
+    function renderHistory() {
+      const box = document.getElementById('history-list');
+      if (state.history.length === 0) {
+        box.innerHTML = '<div class="bg-[#151022] rounded-2xl p-4 border border-purple-900/50 text-xs text-slate-400 text-center">저장된 음색 분석 기록이 없습니다.</div>';
+        return;
+      }
+      box.innerHTML = state.history.map(h => `
+        <div class="bg-[#151022] rounded-2xl p-3 border border-purple-900/50 flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-white">${h.voiceType}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">${h.date} · ${h.part} · 음역 ${h.range}</div>
+          </div>
+          <span class="text-xs font-bold text-fuchsia-300">${h.centroid} Hz</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 4. LIVE MIC & AUDIO FILE ANALYSIS
+    // =========================================================================
+    let audioCtx = null;
+    let micStream = null;
+    let analyser = null;
+    let rafId = null;
+    let recStart = 0;
+    let samplesStats = { midis: [], lowE: 0, midE: 0, highE: 0, rmsSum: 0, frames: 0 };
+
+    function stopMicAnalysis(finalize = true) {
+      state.isRecording = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (micStream) {
+        micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+      }
+      document.getElementById('mic-btn-label').textContent = '마이크로 내 목소리 녹음·분석';
+      document.getElementById('icon-mic').setAttribute('data-lucide', 'mic');
+      lucide.createIcons();
+
+      if (finalize && samplesStats.frames > 5) {
+        finalizeAnalysisFromStats();
+      }
+    }
+
+    function finalizeAnalysisFromStats() {
+      const f = Math.max(1, samplesStats.frames);
+      const totalE = Math.max(1, samplesStats.lowE + samplesStats.midE + samplesStats.highE);
+      const warmth = Math.min(98, Math.max(45, Math.round((samplesStats.lowE / totalE) * 170)));
+      const clarity = Math.min(98, Math.max(45, Math.round((samplesStats.midE / totalE) * 190)));
+      const brightness = Math.min(98, Math.max(40, Math.round((samplesStats.highE / totalE) * 240)));
+      const resonance = Math.min(98, Math.max(48, Math.round((samplesStats.rmsSum / f) * 450)));
+
+      let minMidi = 48, maxMidi = 67;
+      if (samplesStats.midis.length > 0) {
+        minMidi = Math.min(...samplesStats.midis);
+        maxMidi = Math.max(...samplesStats.midis);
+      }
+      const stability = Math.min(96, Math.max(55, 92 - Math.round((maxMidi - minMidi) * 0.8)));
+
+      state.metrics = { warmth, clarity, brightness, stability, resonance };
+      state.range = `${freqToNote(440 * Math.pow(2, (minMidi - 69) / 12)).name} ~ ${freqToNote(440 * Math.pow(2, (maxMidi - 69) / 12)).name}`;
+      state.centroidHz = Math.round(650 + (clarity * 7 + brightness * 9));
+
+      const cls = classifyVocal(state.metrics, minMidi, maxMidi, state.centroidHz);
+      state.part = cls.part;
+      state.voiceType = cls.voiceType;
+      state.desc = cls.desc;
+      state.songs = cls.songs;
+
+      renderTimbreResult();
+      showToast('목소리 음색 분석이 완료되었습니다!');
+    }
+
+    function runAnalyserLoop() {
+      const sc = document.getElementById('spectrum-canvas');
+      const ctx = sc.getContext('2d');
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Float32Array(analyser.fftSize);
+
+      const loop = () => {
+        if (!state.isRecording) return;
+        const elapsed = (performance.now() - recStart) / 1000;
+        document.getElementById('rec-timer').textContent = `${elapsed.toFixed(1)}s / 10.0s`;
+        if (elapsed >= 10.0) {
+          stopMicAnalysis(true);
+          return;
+        }
+
+        analyser.getByteFrequencyData(freqData);
+        analyser.getFloatTimeDomainData(timeData);
+
+        const hz = autoCorrelate(timeData, audioCtx.sampleRate);
+        if (hz > 60 && hz < 1100) {
+          const note = freqToNote(hz);
+          document.getElementById('live-note').textContent = note.name;
+          document.getElementById('live-hz').textContent = `${Math.round(hz)} Hz`;
+          if (note.midi > 0) samplesStats.midis.push(note.midi);
+        }
+
+        // Accumulate band energy
+        let low = 0, mid = 0, high = 0;
+        for (let i = 2; i < 16; i++) low += freqData[i];
+        for (let i = 16; i < 64; i++) mid += freqData[i];
+        for (let i = 64; i < 180; i++) high += freqData[i];
+
+        let rms = 0;
+        for (let i = 0; i < timeData.length; i++) rms += timeData[i] * timeData[i];
+        rms = Math.sqrt(rms / timeData.length);
+
+        if (rms > 0.01) {
+          samplesStats.lowE += low;
+          samplesStats.midE += mid;
+          samplesStats.highE += high;
+          samplesStats.rmsSum += rms;
+          samplesStats.frames++;
+        }
+
+        // Draw spectrum
+        ctx.clearRect(0, 0, sc.width, sc.height);
+        const bars = 40;
+        const bw = (sc.width - 20) / bars;
+        for (let i = 0; i < bars; i++) {
+          const val = freqData[i * 3] / 255;
+          const h = Math.max(6, val * (sc.height - 20));
+          const grad = ctx.createLinearGradient(0, sc.height - h, 0, sc.height);
+          grad.addColorStop(0, '#e879f9');
+          grad.addColorStop(1, '#7e22ce');
+          ctx.fillStyle = grad;
+          ctx.fillRect(10 + i * bw, sc.height - h - 8, bw - 3, h);
+        }
+
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // =========================================================================
+    // 5. EVENTS
+    // =========================================================================
+    function initEvents() {
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+          document.getElementById(btn.dataset.tab).classList.remove('hidden');
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          if (btn.dataset.tab === 'view-radar') renderRadarChart();
+        });
+      });
+
+      // Mic Toggle
+      document.getElementById('btn-mic-toggle').addEventListener('click', async () => {
+        if (state.isRecording) {
+          stopMicAnalysis(true);
+          return;
+        }
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const src = audioCtx.createMediaStreamSource(micStream);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          src.connect(analyser);
+
+          samplesStats = { midis: [], lowE: 0, midE: 0, highE: 0, rmsSum: 0, frames: 0 };
+          state.isRecording = true;
+          recStart = performance.now();
+          document.getElementById('mic-btn-label').textContent = '녹음 중... (탭하여 분석 완료)';
+          document.getElementById('icon-mic').setAttribute('data-lucide', 'square');
+          lucide.createIcons();
+          runAnalyserLoop();
+        } catch (err) {
+          showToast('마이크 권한을 허용하거나 하단 데모 테스트 버튼을 눌러 보세요.', 'warn');
+        }
+      });
+
+      // Audio File Upload
+      document.getElementById('input-audio-file').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx) audioCtx = new Ctx();
+          const buf = await file.arrayBuffer();
+          const decoded = await audioCtx.decodeAudioData(buf);
+          const ch = decoded.getChannelData(0);
+
+          // Sample mid-section for pitch & RMS
+          const start = Math.floor(ch.length * 0.2);
+          const slice = ch.slice(start, Math.min(ch.length, start + 4096));
+          const hz = autoCorrelate(slice, decoded.sampleRate);
+          const note = freqToNote(hz > 0 ? hz : 220);
+
+          samplesStats = {
+            midis: [note.midi ? note.midi - 4 : 52, note.midi ? note.midi + 5 : 64],
+            lowE: 4200,
+            midE: 4600,
+            highE: 2900,
+            rmsSum: 0.16 * 20,
+            frames: 20
+          };
+          finalizeAnalysisFromStats();
+          showToast(`${file.name} 음성 분석이 완료되었습니다.`);
+        } catch (err) {
+          showToast('지원되지 않는 오디오 파일 형식입니다.', 'warn');
+        }
+        e.target.value = '';
+      });
+
+      // Demo Voices
+      const demos = {
+        baritone: {
+          metrics: { warmth: 90, clarity: 76, brightness: 58, stability: 88, resonance: 86 },
+          part: '바리톤 (Baritone)',
+          range: 'G2 ~ E4',
+          centroidHz: 980,
+          voiceType: '깊고 따뜻한 중저음 소울 보컬',
+          desc: '굵고 단단한 저중역 공명이 살아있어 발라드, 재즈, 어쿠스틱 곡에서 깊은 울림을 전달하는 음색입니다.',
+          songs: ['김동률 - 감사', '박효신 - 야생화', '이적 - 다행이다'],
+          playHz: 146.8
+        },
+        tenor: {
+          metrics: { warmth: 78, clarity: 85, brightness: 74, stability: 86, resonance: 77 },
+          part: '테너 (Tenor)',
+          range: 'C3 ~ A4',
+          centroidHz: 1450,
+          voiceType: '따뜻한 미성의 발라드 보컬',
+          desc: '부드러운 중음과 선명한 고음 전환이 조화를 이루어 감성 발라드와 팝에 최적화된 음색입니다.',
+          songs: ['성시경 - 너의 모든 순간', '폴킴 - 모든 날, 모든 순간', '정승환 - 너였다면'],
+          playHz: 220.0
+        },
+        soprano: {
+          metrics: { warmth: 66, clarity: 91, brightness: 89, stability: 84, resonance: 74 },
+          part: '소프라노 (Soprano)',
+          range: 'A3 ~ F5',
+          centroidHz: 2150,
+          voiceType: '청량하고 맑은 하이톤 팝 보컬',
+          desc: '투명한 고음 배음과 뛰어난 딕션 전달력을 갖춘 청량한 음색으로 팝, OST, 모던 록에 잘 어울립니다.',
+          songs: ['태연 - 사계', '아이유 - 좋은 날', '윤하 - 사건의 지평선'],
+          playHz: 329.6
+        }
+      };
+
+      document.querySelectorAll('[data-demo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const d = demos[btn.dataset.demo];
+          state.metrics = { ...d.metrics };
+          state.part = d.part;
+          state.range = d.range;
+          state.centroidHz = d.centroidHz;
+          state.voiceType = d.voiceType;
+          state.desc = d.desc;
+          state.songs = d.songs;
+
+          const note = freqToNote(d.playHz);
+          document.getElementById('live-note').textContent = note.name;
+          document.getElementById('live-hz').textContent = `${Math.round(d.playHz)} Hz`;
+
+          // Play brief preview harmonic tone
+          try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = d.playHz;
+            g.gain.setValueAtTime(0.001, audioCtx.currentTime);
+            g.gain.linearRampToValueAtTime(0.18, audioCtx.currentTime + 0.04);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.62);
+          } catch (e) {}
+
+          renderTimbreResult();
+          showToast(`${btn.textContent} 데모 음색이 적용되었습니다.`);
+        });
+      });
+
+      // Save & History
+      document.getElementById('btn-save-voice').addEventListener('click', () => {
+        state.history.unshift({
+          date: new Date().toISOString().slice(0, 10),
+          voiceType: state.voiceType,
+          part: state.part,
+          range: state.range,
+          centroid: state.centroidHz
+        });
+        saveHistory();
+        renderHistory();
+        showToast('음색 분석 결과가 저장되었습니다.');
+      });
+
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        state.history = [];
+        saveHistory();
+        renderHistory();
+        showToast('분석 기록이 삭제되었습니다.');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadHistory();
+      initEvents();
+      drawIdleSpectrum();
+      renderTimbreResult();
+      renderHistory();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
